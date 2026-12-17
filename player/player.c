@@ -119,7 +119,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    InitWindow(1280, 720, "OpenRblx");
+    InitWindow(1280, 720, "retrofx");
     DataModel *game = DataModel_new();
 
     if (FileExists(gameToLoad))

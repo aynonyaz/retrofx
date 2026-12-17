@@ -1,12 +1,7 @@
 #include <raylib.h>
 #include "datamodel.h"
 #include "filetypes.h"
-#include "scriptruntime.h"
-#include "folder.h"
 #include "runservice.h"
-#include "plugin.h"
-
-#include "studio/corepackages.h"
 
 #define DEBUG_IMPL
 #include "debug.h"
@@ -145,11 +140,17 @@ static void draw_studio_ui()
 void AttemptLoadFile(DataModel *game, const char *file)
 {
     FILE *f = fopen(file, "rb");
-    char sig[8];
+    char sig[8] = {0};
     bool isModel = !strncmp(GetFileExtension(file), ".rbxm", 5);
     bool isBinary = false;
 
-    fread(sig, 1, 8, f);
+    if (!f)
+    {
+        TraceLog(LOG_ERROR, "Could not open file: %s", file);
+        return;
+    }
+
+    fread(sig, 1, sizeof(sig), f);
 
     fclose(f);
 
@@ -205,65 +206,36 @@ void AttemptLoadFile(DataModel *game, const char *file)
     }
 }
 
-static void detail_tree(int level, Instance *inst)
-{
-    for (int i = 0; i < level; i++) printf("\t");
-    printf("%s %s\n", inst->ClassName, inst->Name);
-
-    for (int i = 0; i < inst->childCount; i++)
-    {
-        detail_tree(level+1, inst->children[i]);
-    }
-}
-
-static void load_plugins()
-{
-    Folder *rpgs = Folder_new("RobloxPluginGuiService", GetDataModel()); // too lazy to make a whole class for this just yet...
-    rpgs->instance.Name = "RobloxPluginGuiService";
-
-    int mdlCount = 0;
-    Instance **explorerPlugin_s = LoadModelRBXM("studionov2025/BuiltInStandalonePlugins/Optimized_Embedded_Signature/StartPage.rbxm", &mdlCount);
-
-    printf("mdlCount %d\n", mdlCount);
-
-    Plugin *plugin = Plugin_new("Plugin", NULL);
-    ScriptRuntime *scrt = ScriptRuntime_new("ScriptRuntime", NULL);
-
-    Instance_SetParent(plugin, rpgs);
-
-    for (int i = 0; i < mdlCount; i++)
-    {
-        printf("x[%d] = %s\n", i, explorerPlugin_s[i]->Name);
-        Instance_SetParent(explorerPlugin_s[i], plugin);
-    }
-
-    detail_tree(0, plugin);
-    
-    ScriptRuntime_RunPluginScript(scrt, Instance_FindFirstChildOfClass(Instance_FindFirstChildWhichIsA(plugin, "StandalonePluginScripts", true), "Script"), plugin);
-
-    //pthread_exit(NULL);
-}
-
-static void load_corescripts(DataModel *game)
-{
-    CorePackages_new("CorePackages", game);
-}
-
 bool RunService_IsStudio(RunService *this)
 {
     return true;
 }
 
-int main()
+int main(int argc, char **argv)
 {
-    InitWindow(1280, 720, "OpenRBLX Studio");
+    if (argc > 2)
+    {
+        fprintf(stderr, "Usage: studio [file]\n");
+        return 1;
+    }
+
+    if (argc == 2 && !FileExists(argv[1]))
+    {
+        fprintf(stderr, "Could not find file: %s\n", argv[1]);
+        return 1;
+    }
+
+    InitWindow(1280, 720, "retrofx");
     SetTargetFPS(60);
     DataModel *datamodel = DataModel_new();
     SetExitKey(KEY_F1);
 
     load_studio_ui();
 
-    load_plugins();
+    if (argc == 2)
+    {
+        AttemptLoadFile(datamodel, argv[1]);
+    }
 
     uiState.status = "Ready.";
 
