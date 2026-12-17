@@ -3,6 +3,7 @@
 
 #include "instance.h"
 #include "color3.h"
+#include <raylib.h>
 #include <raymath.h>
 
 typedef struct Lighting {
@@ -26,6 +27,6 @@ float Lighting_GetMoonPhase(Lighting *this);
 Vector3 Lighting_GetSunDirection(Lighting *this);
 void Lighting_SetMinutesAfterMidnight(Lighting *this, double minutes);
 
-void Lighting_draw(Lighting *this);
+void Lighting_draw(Lighting *this, Camera camera);
 
 #endif

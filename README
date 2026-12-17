@@ -17,9 +17,7 @@ retrofx is an open-source recreation of the good old Roblox vibes i guess
 - more camera functions
 - models need to be positioned correctly (bugs in Model_SetModelCFrame)
 - 2005 minigame compatibility (might not have to implement)
-- lighting
-- skybox
-- celestial bodies
+- [x] lighting, skybox and celestial bodies
 - studio-like editor
 - rccservice + server software
 - netcode, httpservice, replication

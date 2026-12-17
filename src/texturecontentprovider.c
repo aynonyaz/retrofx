@@ -1,5 +1,6 @@
 #include "texturecontentprovider.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 TextureContentProvider *TextureContentProvider_new(const char *className, Instance *parent)
 {
@@ -20,28 +21,54 @@ TextureContentProvider *TextureContentProvider_new(const char *className, Instan
 
 Texture2D TextureContentProvider_LoadTextureAsset(TextureContentProvider *this, const char *content)
 {
+    if (!this || !content || !content[0]) return (Texture2D){0};
+
     long assetid = CacheableContentProvider_GetAssetIdFromContent(this, content);
 
     if (assetid == 0) return (Texture2D){0};
 
-    //printf("LoadTextureAsset %s\n", content);
-    //printf("Get AssetId %ld\n", assetid);
-
     if (FileExists(TextFormat("cache/%ld.png", assetid)))
     {
-        //printf("Using cached\n");
         if (!this->texturesEnabled)
         {
             return (Texture2D){0};
         }
-        return LoadTexture(TextFormat("cache/%ld.png", assetid));
+
+        Texture2D texture = LoadTexture(TextFormat("cache/%ld.png", assetid));
+        if (!IsTextureValid(texture))
+        {
+            TraceLog(LOG_WARNING, "Could not load cached texture asset %ld", assetid);
+        }
+        return texture;
     }
 
-    int dataSize;
+    if (!this->texturesEnabled) return (Texture2D){0};
+
+    int dataSize = 0;
     const char *data = CacheableContentProvider_LoadAssetDelivery(this, assetid, &dataSize);
+    if (!data || dataSize <= 0)
+    {
+        TraceLog(LOG_WARNING, "Could not download texture asset %ld", assetid);
+        free((void*)data);
+        return (Texture2D){0};
+    }
 
     Image img = LoadImageFromMemory(".png", data, dataSize);
-    ExportImage(img, TextFormat("cache/%ld.png", assetid));
+    free((void*)data);
+    if (!IsImageValid(img))
+    {
+        TraceLog(LOG_WARNING, "Texture asset %ld is not a valid PNG image", assetid);
+        return (Texture2D){0};
+    }
 
-    return LoadTextureFromImage(img);
+    if (!DirectoryExists("cache")) MakeDirectory("cache");
+    ExportImage(img, TextFormat("cache/%ld.png", assetid));
+    Texture2D texture = LoadTextureFromImage(img);
+    UnloadImage(img);
+
+    if (!IsTextureValid(texture))
+    {
+        TraceLog(LOG_WARNING, "Could not create texture asset %ld", assetid);
+    }
+    return texture;
 }

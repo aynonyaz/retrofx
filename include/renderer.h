@@ -2,6 +2,7 @@
 #define _RENDERER_
 
 #include "basepart.h"
+#include "lighting.h"
 
 // MUST BE ALIGNED WITH enum Shape in include/part.h
 typedef enum {
@@ -25,7 +26,7 @@ typedef struct RenderObject3D {
 
 void InitRenderer();
 
-void RenderGame3D();
+void RenderGame3D(Lighting *lighting);
 
 // Add a render object to the current frame
 void Add3DRenderObject(RenderObject3D obj);

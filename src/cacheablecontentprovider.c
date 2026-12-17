@@ -20,22 +20,23 @@ CacheableContentProvider *CacheableContentProvider_new(const char *className, In
 
 long CacheableContentProvider_GetAssetIdFromContent(CacheableContentProvider *this, const char *content)
 {
-    long assetid;
+    long assetid = 0;
+    int parsed = 0;
 
-    if (*content == 0) return 0;
+    if (!content || *content == 0) return 0;
 
     //printf("Get Asset Id from %s\n", content);
     if (!strncmp(content, "http://www.roblox.com/asset", 27))
     {
-        sscanf(content, "http://www.roblox.com/asset/?id=%ld", &assetid);   
+        parsed = sscanf(content, "http://www.roblox.com/asset/?id=%ld", &assetid);
     }
     else if (!strncmp(content, "rbxassetid://", 13))
     {
-        sscanf(content, "rbxassetid://%ld", &assetid);
+        parsed = sscanf(content, "rbxassetid://%ld", &assetid);
     }
     else if (!strncmp(content, "https://assetdelivery.roblox.com/v1/", 36))
     {
-        sscanf(content, "https://assetdelivery.roblox.com/v1/asset/?id=%ld", &assetid);
+        parsed = sscanf(content, "https://assetdelivery.roblox.com/v1/asset/?id=%ld", &assetid);
     }
     else
     {
@@ -43,19 +44,35 @@ long CacheableContentProvider_GetAssetIdFromContent(CacheableContentProvider *th
         return 0;
     }
 
-    return assetid;
+    return parsed == 1 && assetid > 0 ? assetid : 0;
 }
 
 const char *CacheableContentProvider_LoadAssetDelivery(CacheableContentProvider *this, long assetId, int *dataSize)
 {
+    if (!dataSize) return NULL;
+
     const char *url = TextFormat("https://assetdelivery.roblox.com/v2/assetId/%ld", assetId);
     printf("Our thing is: %s\n", url);
 
     HttpService *httpService = ServiceProvider_GetService(GetDataModel(), "HttpService");
-    const char *jsonundecoded = HttpService_GetAsync(httpService, url, NULL);
+    int responseSize = 0;
+    const char *jsonundecoded = HttpService_GetAsync(httpService, url, &responseSize);
+    if (!jsonundecoded || responseSize <= 0)
+    {
+        free((void*)jsonundecoded);
+        *dataSize = 0;
+        return NULL;
+    }
+
     cJSON *json = HttpService_JSONDecode(httpService, jsonundecoded);
 
     printf("%s\n", jsonundecoded);
+    if (!json)
+    {
+        free((void*)jsonundecoded);
+        *dataSize = 0;
+        return NULL;
+    }
 
     cJSON *locations = cJSON_GetObjectItem(json, "locations");
     cJSON *location = cJSON_GetArrayItem(locations, 0);
@@ -63,9 +80,14 @@ const char *CacheableContentProvider_LoadAssetDelivery(CacheableContentProvider 
     if (!newUrl)
     {
         *dataSize = 0;
+        cJSON_Delete(json);
+        free((void*)jsonundecoded);
         return NULL;
     }
     printf("Redirecting to %s.\n", newUrl);
 
-    return HttpService_GetAsync(httpService, newUrl, dataSize);
+    const char *assetData = HttpService_GetAsync(httpService, newUrl, dataSize);
+    cJSON_Delete(json);
+    free((void*)jsonundecoded);
+    return assetData;
 }

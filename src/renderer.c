@@ -1,6 +1,7 @@
 #include "renderer.h"
 #include <raylib.h>
 #include <rlgl.h>
+#include <math.h>
 
 #include "meshcontentprovider.h"
 #include "datamodel.h"
@@ -10,6 +11,7 @@ static struct {
     int objCount;
     MeshContentProvider *mcp;
     Material blankMaterial;
+    float lightScale;
 } renderer;
 
 void InitRenderer()
@@ -18,15 +20,29 @@ void InitRenderer()
     renderer.objs = NULL;
     renderer.mcp = ServiceProvider_GetService(GetDataModel(), "MeshContentProvider");
     renderer.blankMaterial = LoadMaterialDefault();
+    renderer.lightScale = 1.0f;
 
     rlEnableDepthTest();
     rlEnableBackfaceCulling();
     //rlDisableDepthMask();
 }
 
-static Color rl_from_color3(Color3 col, float transparency)
+static float clamp_float(float value, float min, float max)
 {
-    return (Color){col.R * 255, col.G * 255, col.B * 255, (1.0f-transparency) * 255};
+    if (!isfinite(value)) return min;
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+static Color rl_from_color3(Color3 col, float transparency, float lightScale)
+{
+    return (Color){
+        (unsigned char)(clamp_float(col.R * lightScale, 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(clamp_float(col.G * lightScale, 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(clamp_float(col.B * lightScale, 0.0f, 1.0f) * 255.0f),
+        (unsigned char)(clamp_float(1.0f - transparency, 0.0f, 1.0f) * 255.0f)
+    };
 }
 
 static Matrix cf_to_rot_matrix(CFrame cf)
@@ -61,8 +77,9 @@ static Matrix cf_to_matrix(CFrame cf)
 
 static void setColor(Color3 col, float transparency)
 {
-    Color c = rl_from_color3(col, transparency);
+    Color c = rl_from_color3(col, transparency, renderer.lightScale);
     rlColor4ub(c.r, c.g, c.b, c.a);
+    renderer.blankMaterial.maps[MATERIAL_MAP_DIFFUSE].color = c;
 }
 
 static void renderBall(RenderObject3D obj)
@@ -195,8 +212,24 @@ static void renderObject(RenderObject3D obj)
     }
 }
 
-void RenderGame3D()
+void RenderGame3D(Lighting *lighting)
 {
+    if (!lighting)
+    {
+        renderer.lightScale = 1.0f;
+    }
+    else
+    {
+        Color3 ambient = lighting->Ambient;
+        Vector3 sunDirection = Lighting_GetSunDirection(lighting);
+        float ambientLevel = (ambient.R + ambient.G + ambient.B) / 3.0f;
+        float daylight = sunDirection.y > 0.0f ? sunDirection.y : 0.0f;
+        renderer.lightScale = clamp_float(
+            lighting->Brightness * (ambientLevel + daylight * 0.3f),
+            0.0f,
+            1.5f);
+    }
+
     for (int i = 0; i < renderer.objCount; i++)
     {
         renderObject(renderer.objs[i]);

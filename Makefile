@@ -230,6 +230,7 @@ instance_SOURCES+=$(DISTDIR)/src/meshcontentprovider.o
 instance_SOURCES+=$(DISTDIR)/src/cacheablecontentprovider.o
 instance_SOURCES+=$(DISTDIR)/src/physicalcharacter.o
 instance_SOURCES+=$(DISTDIR)/src/lighting.o
+instance_SOURCES+=$(DISTDIR)/src/sky.o
 instance_SOURCES+=$(DISTDIR)/src/wedgepart.o
 instance_SOURCES+=$(DISTDIR)/src/valuebase.o
 instance_SOURCES+=$(DISTDIR)/src/vector3value.o

@@ -1,4 +1,5 @@
 #include "httpservice.h"
+#include <stdlib.h>
 #include <string.h>
 #include <raylib.h>
 
@@ -47,9 +48,18 @@ WriteMemoryCallback(void *contents, size_t size, size_t nmemb, void *userp)
 
 const char *HttpService_GetAsync(HttpService *this, const char *url, int *dataSize)
 {
+    if (dataSize) *dataSize = 0;
+    if (!this || !url) return NULL;
+
     struct MemoryStruct chunk = { malloc(1), 0 };
+    if (!chunk.memory) return NULL;
 
     this->curl = curl_easy_init();
+    if (!this->curl)
+    {
+        free(chunk.memory);
+        return NULL;
+    }
 
     curl_easy_setopt(this->curl, CURLOPT_URL, url);
     curl_easy_setopt(this->curl, CURLOPT_WRITEFUNCTION, WriteMemoryCallback);
@@ -57,14 +67,15 @@ const char *HttpService_GetAsync(HttpService *this, const char *url, int *dataSi
     curl_easy_setopt(this->curl, CURLOPT_ACCEPT_ENCODING, "deflate"); // this results in virtually uncompressed data because no server likes deflate
 
     CURLcode res = curl_easy_perform(this->curl);
+    curl_easy_cleanup(this->curl);
+    this->curl = NULL;
 
     if (res != CURLE_OK)
     {
         printf("Error: %s\n", curl_easy_strerror(res));
+        free(chunk.memory);
         return NULL;
     }
-
-    curl_easy_cleanup(this->curl);
 
     if (dataSize) *dataSize = chunk.size;
 

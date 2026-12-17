@@ -311,11 +311,11 @@ void DataModel_Draw(DataModel *this)
 
     BeginMode3D(cam->camera);
     Lighting *lighting = Instance_FindFirstChildOfClass(this, "Lighting");
-    Lighting_draw(lighting);
+    Lighting_draw(lighting, cam->camera);
     DrawCube((Vector3){0, 0, 0}, 1.0f, 1.0f, 1.0f, WHITE);
     primCount = 0;
     draw_recursive(this->Workspace); // load the render objects
-    RenderGame3D(); // draw them.
+    RenderGame3D(lighting); // draw them.
     DrawLine3D((Vector3){0, 0, 0}, (Vector3){100, 0, 0}, RED);
     DrawLine3D((Vector3){0, 0, 0}, (Vector3){0, 100, 0}, GREEN);
     DrawLine3D((Vector3){0, 0, 0}, (Vector3){0, 0, 100}, BLUE);
