@@ -15,15 +15,21 @@ out vec4 finalColor;
 
 // Tile uniform values
 uniform vec2 tilePosition;
+uniform vec2 tileBlendPosition;
+uniform float tileBlend;
 
 void main()
 {
     vec2 tileSize = vec2(1.0, 0.25);
 
-    vec2 modded = tilePosition + mod(fragTexCoord, tileSize);
+    vec2 repeatedTexCoord = mod(fragTexCoord, tileSize);
 
-    // Texel color fetching from texture sampler
-    vec4 texelColor = texture(texture0, modded);
+    vec4 texelColor = texture(texture0, tilePosition + repeatedTexCoord);
+    if (tileBlend > 0.0)
+    {
+        vec4 blendColor = texture(texture0, tileBlendPosition + repeatedTexCoord);
+        texelColor = mix(texelColor, blendColor, tileBlend);
+    }
 
     // NOTE: Implement here your fragment shader code
 

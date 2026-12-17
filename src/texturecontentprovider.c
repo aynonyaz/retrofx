@@ -9,7 +9,11 @@ TextureContentProvider *TextureContentProvider_new(const char *className, Instan
     newInst->cacheablecontentprovider.instance.DataCost = sizeof(TextureContentProvider);
     newInst = realloc(newInst, sizeof(TextureContentProvider));
 
-    newInst->studsTexture = LoadTexture("staticdata/cat.jpg");
+    newInst->studsTexture = LoadTexture("staticdata/studs.dds");
+    if (!IsTextureValid(newInst->studsTexture))
+    {
+        TraceLog(LOG_WARNING, "Could not load staticdata/studs.dds");
+    }
     newInst->tilingShader = LoadShader("staticdata/default.vs", "staticdata/repeat.fs");
 
     newInst->texturesEnabled = true;

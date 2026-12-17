@@ -302,7 +302,15 @@ void part_draw(Part *this)
         .color = this->formfactorpart.basepart.Color,
         .transparency = this->formfactorpart.basepart.Transparency,
         .cframe = this->formfactorpart.basepart.CFrame,
-        .size = this->formfactorpart.basepart.size
+        .size = this->formfactorpart.basepart.size,
+        .surfaceTypes = {
+            this->formfactorpart.basepart.FrontSurface,
+            this->formfactorpart.basepart.BackSurface,
+            this->formfactorpart.basepart.TopSurface,
+            this->formfactorpart.basepart.BottomSurface,
+            this->formfactorpart.basepart.RightSurface,
+            this->formfactorpart.basepart.LeftSurface
+        }
     });
 
 }

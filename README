@@ -10,7 +10,7 @@ retrofx is an open-source recreation of the good old Roblox vibes i guess
 
 ## TODO:
 - 2005 matrices aren't converted from CFrames correctly necessarily yet. we need to test more.
-- surfaces
+- [x] surfaces
 - physics
 - 2005 controllers impl (might not have to implement)
 - more modern roblox functions as well, such as Humanoids

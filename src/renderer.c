@@ -4,14 +4,19 @@
 #include <math.h>
 
 #include "meshcontentprovider.h"
+#include "texturecontentprovider.h"
 #include "datamodel.h"
 
 static struct {
     RenderObject3D *objs;
     int objCount;
     MeshContentProvider *mcp;
+    TextureContentProvider *texCont;
     Material blankMaterial;
     float lightScale;
+    int tilePositionLoc;
+    int tileBlendPositionLoc;
+    int tileBlendLoc;
 } renderer;
 
 void InitRenderer()
@@ -19,8 +24,18 @@ void InitRenderer()
     renderer.objCount = 0;
     renderer.objs = NULL;
     renderer.mcp = ServiceProvider_GetService(GetDataModel(), "MeshContentProvider");
+    renderer.texCont = ServiceProvider_GetService(GetDataModel(), "TextureContentProvider");
     renderer.blankMaterial = LoadMaterialDefault();
     renderer.lightScale = 1.0f;
+    renderer.tilePositionLoc = -1;
+    renderer.tileBlendPositionLoc = -1;
+    renderer.tileBlendLoc = -1;
+    if (renderer.texCont && renderer.texCont->tilingShader.id > 0)
+    {
+        renderer.tilePositionLoc = GetShaderLocation(renderer.texCont->tilingShader, "tilePosition");
+        renderer.tileBlendPositionLoc = GetShaderLocation(renderer.texCont->tilingShader, "tileBlendPosition");
+        renderer.tileBlendLoc = GetShaderLocation(renderer.texCont->tilingShader, "tileBlend");
+    }
 
     rlEnableDepthTest();
     rlEnableBackfaceCulling();
@@ -87,28 +102,91 @@ static void renderBall(RenderObject3D obj)
     DrawMesh(renderer.mcp->ballMesh, renderer.blankMaterial, cf_size_to_matrix(obj.cframe, obj.size));
 }
 
-static void renderBlockFace(Vector3 vertices[4], Vector3 normal)
+static bool get_surface_atlas_tile(SurfaceType surface, Vector2 *tilePosition, Vector2 *blendPosition, float *blend)
 {
-    // rlSetTexture(texture.id)
+    *tilePosition = (Vector2){0.0f, 0.0f};
+    *blendPosition = (Vector2){0.0f, 0.0f};
+    *blend = 0.0f;
+
+    switch (surface)
+    {
+        case SurfaceType_Studs:
+        case SurfaceType_Bumps:
+            tilePosition->y = 0.0f;
+            return true;
+        case SurfaceType_Weld:
+            tilePosition->y = 0.25f;
+            return true;
+        case SurfaceType_Inlet:
+            tilePosition->y = 0.5f;
+            return true;
+        case SurfaceType_Glue:
+            tilePosition->y = 0.75f;
+            return true;
+        case SurfaceType_Universal:
+            tilePosition->y = 0.0f;
+            blendPosition->y = 0.5f;
+            *blend = 0.5f;
+            return true;
+        default:
+            return false;
+    }
+}
+
+static void renderBlockFace(
+    const Vector3 vertices[4],
+    Vector3 normal,
+    Color color,
+    SurfaceType surface,
+    float uRepeat,
+    float vRepeat)
+{
+    Vector2 tilePosition, blendPosition;
+    float blend;
+    bool textured = renderer.texCont &&
+        IsTextureValid(renderer.texCont->studsTexture) &&
+        renderer.tilePositionLoc >= 0 &&
+        renderer.tileBlendPositionLoc >= 0 &&
+        renderer.tileBlendLoc >= 0 &&
+        get_surface_atlas_tile(surface, &tilePosition, &blendPosition, &blend);
+
+    if (textured)
+    {
+        SetShaderValue(renderer.texCont->tilingShader, renderer.tilePositionLoc,
+            &tilePosition, SHADER_UNIFORM_VEC2);
+        SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendPositionLoc,
+            &blendPosition, SHADER_UNIFORM_VEC2);
+        SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendLoc,
+            &blend, SHADER_UNIFORM_FLOAT);
+        BeginShaderMode(renderer.texCont->tilingShader);
+        rlSetTexture(renderer.texCont->studsTexture.id);
+    }
+    else
+    {
+        rlSetTexture(1);
+    }
 
     rlBegin(RL_QUADS);
+        rlColor4ub(color.r, color.g, color.b, color.a);
         rlNormal3f(normal.x, normal.y, normal.z);
-        //rlTexCoord2f(source.x/texWidth, (source.y + source.height)/texHeight);
+        if (textured) rlTexCoord2f(0.0f, 0.0f);
         rlVertex3f(vertices[0].x, vertices[0].y, vertices[0].z);
-        //rlTexCoord2f((source.x + source.width)/texWidth, (source.y + source.height)/texHeight);
+        if (textured) rlTexCoord2f(uRepeat, 0.0f);
         rlVertex3f(vertices[1].x, vertices[1].y, vertices[1].z);
-        //rlTexCoord2f((source.x + source.width)/texWidth, source.y/texHeight);
+        if (textured) rlTexCoord2f(uRepeat, vRepeat);
         rlVertex3f(vertices[2].x, vertices[2].y, vertices[2].z);
-        //rlTexCoord2f(source.x/texWidth, source.y/texHeight);
+        if (textured) rlTexCoord2f(0.0f, vRepeat);
         rlVertex3f(vertices[3].x, vertices[3].y, vertices[3].z);
     rlEnd();
 
     rlSetTexture(1);
+    if (textured) EndShaderMode();
 }
 
 static void renderBlock(RenderObject3D obj)
 {
     const float h = 0.5f;
+    Color color = rl_from_color3(obj.color, obj.transparency, renderer.lightScale);
 
     rlPushMatrix();
         rlMultMatrixf(MatrixToFloat(cf_size_to_matrix(obj.cframe, obj.size)));
@@ -119,7 +197,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, -h, h},
             (Vector3){h, h, h},
             (Vector3){-h, h, h}
-        },  (Vector3){0, 0, 1});
+        }, (Vector3){0, 0, 1}, color, obj.surfaceTypes[0], obj.size.x / 2.0f, obj.size.y / 32.0f);
 
         // Back
         renderBlockFace((Vector3[4]){
@@ -127,7 +205,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, h, -h},
             (Vector3){h, h, -h},
             (Vector3){h, -h, -h}
-        },  (Vector3){0, 0, -1});
+        }, (Vector3){0, 0, -1}, color, obj.surfaceTypes[1], obj.size.x / 2.0f, obj.size.y / 32.0f);
 
         // Top
         renderBlockFace((Vector3[4]){
@@ -135,7 +213,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, h, h},
             (Vector3){h, h, h},
             (Vector3){h, h, -h}
-        },  (Vector3){0, 1, 0});
+        }, (Vector3){0, 1, 0}, color, obj.surfaceTypes[2], obj.size.x / 2.0f, obj.size.z / 32.0f);
 
         // Bottom
         renderBlockFace((Vector3[4]){
@@ -143,7 +221,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, -h, -h},
             (Vector3){h, -h, h},
             (Vector3){-h, -h, h}
-        },  (Vector3){0, -1, 0});
+        }, (Vector3){0, -1, 0}, color, obj.surfaceTypes[3], obj.size.x / 2.0f, obj.size.z / 32.0f);
 
         // Right
         renderBlockFace((Vector3[4]){
@@ -151,7 +229,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, h, -h},
             (Vector3){h, h, h},
             (Vector3){h, -h, h}
-        },  (Vector3){1, 0, 0});
+        }, (Vector3){1, 0, 0}, color, obj.surfaceTypes[4], obj.size.z / 2.0f, obj.size.y / 32.0f);
 
         // Left
         renderBlockFace((Vector3[4]){
@@ -159,7 +237,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, -h, h},
             (Vector3){-h, h, h},
             (Vector3){-h, h, -h}
-        },  (Vector3){-1, 0, 0});
+        }, (Vector3){-1, 0, 0}, color, obj.surfaceTypes[5], obj.size.z / 2.0f, obj.size.y / 32.0f);
 
     rlPopMatrix();
 }

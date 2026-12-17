@@ -22,6 +22,7 @@ typedef struct RenderObject3D {
     float transparency;
     CFrame cframe;
     Vector3 size;
+    SurfaceType surfaceTypes[6];
 } RenderObject3D;
 
 void InitRenderer();
