@@ -73,13 +73,12 @@ static void run_script(Script *script, const char *source, int sourceLength, boo
     printf("Running script source [%s]\n", ((Instance*)script)->Name);
 
     size_t bytecodesize = 0;
-    char *bytecode;
+    const char *bytecode;
+    char *compiledBytecode = NULL;
     if (script->isBytecode)
     {
         bytecode = source;
         bytecodesize = sourceLength;
-
-        SaveFileData("bytecode", source, sourceLength);
     }
     else
     {
@@ -88,13 +87,12 @@ static void run_script(Script *script, const char *source, int sourceLength, boo
         compopts.debugLevel = 2;
         compopts.disabledBuiltins = "typeof";
 
-        bytecode = luau_compile(source, sourceLength, &compopts, &bytecodesize);
+        compiledBytecode = luau_compile(source, sourceLength, &compopts, &bytecodesize);
+        bytecode = compiledBytecode;
     }
     lua_pushcfunction(L, run_script_errfunc, "errfunc");
     int result = luau_load(L, ((Instance*)script)->Name, bytecode, bytecodesize, 0);
-    
-    if (!script->isBytecode)
-        free(bytecode);
+    free(compiledBytecode);
     
     if (result != 0)
     {
@@ -113,18 +111,6 @@ static void run_script(Script *script, const char *source, int sourceLength, boo
     printf("worked.\n");
 
 end:
-    printf("Source:  ");
-
-    if (script->isBytecode)
-    {
-        printf("[%d bytes of bytecode]\n", sourceLength);
-        disassemble(source, sourceLength);
-    }
-    else
-    {
-        printf("\"%s\"\n", source);
-        SaveFileData("bytecode", source, sourceLength);
-    }
     lua_close(L);
 }
 
@@ -145,14 +131,39 @@ void *run_script_runner(void *args)
     run_script(srargs->script, srargs->source, srargs->sourceLength, srargs->client, srargs->plugin, srargs->pluginObj);
 
     Instance_Destroy(srargs->this);
+    free(srargs);
 
     return NULL;
 }
 
+static void start_script_runner(ScriptRunnerArgs *args)
+{
+    pthread_t thread;
+    int result = pthread_create(&thread, NULL, run_script_runner, args);
+    if (result != 0)
+    {
+        ERR("pthread_create failed: %s\n", strerror(result));
+        Instance_Destroy(args->this);
+        free(args);
+        return;
+    }
+
+    result = pthread_detach(thread);
+    if (result != 0)
+    {
+        ERR("pthread_detach failed: %s\n", strerror(result));
+    }
+}
+
 static void ScriptRuntime_RunScriptInternal(ScriptRuntime *this, Script *script, bool plugin, Plugin *pluginObj)
 {
-    ScriptRunnerArgs *args = malloc(sizeof(ScriptRunnerArgs));
-    pthread_t thread;
+    ScriptRunnerArgs *args = calloc(1, sizeof(ScriptRunnerArgs));
+    if (!args)
+    {
+        ERR("%s\n", "failed to allocate script runner arguments");
+        Instance_Destroy((Instance*)this);
+        return;
+    }
 
     args->script = script;
     args->source = script->Source;
@@ -162,7 +173,7 @@ static void ScriptRuntime_RunScriptInternal(ScriptRuntime *this, Script *script,
     args->pluginObj = pluginObj;
     args->this = this;
 
-    pthread_create(&thread, NULL, run_script_runner, args);
+    start_script_runner(args);
 }
 
 void ScriptRuntime_RunScript(ScriptRuntime *this, Script *script)
@@ -177,15 +188,22 @@ void ScriptRuntime_RunPluginScript(ScriptRuntime *this, Script *script, Instance
 
 void ScriptRuntime_RunLocalScript(ScriptRuntime *this, LocalScript *localScript)
 {
-    ScriptRunnerArgs *args = malloc(sizeof(ScriptRunnerArgs));
-    pthread_t thread;
+    ScriptRunnerArgs *args = calloc(1, sizeof(ScriptRunnerArgs));
+    if (!args)
+    {
+        ERR("%s\n", "failed to allocate local script runner arguments");
+        Instance_Destroy((Instance*)this);
+        return;
+    }
 
     args->script = localScript;
     args->source = localScript->script.Source;
     args->sourceLength = localScript->script.sourceLength;
     args->client = true;
+    args->plugin = false;
+    args->pluginObj = NULL;
     args->this = this;
 
-    pthread_create(&thread, NULL, run_script_runner, args);
+    start_script_runner(args);
 }
 

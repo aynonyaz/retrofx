@@ -129,6 +129,7 @@ CXXFLAGS+="C"'
 LDFLAGS+=-lcurl
 
 CFLAGS+=-Ilib/$(RAYLIB_NAME)/include
+CFLAGS+=-MMD -MP
 
 LDFLAGS+=-lm
 LDFLAGS+=-Llib/$(RAYLIB_NAME)/lib
@@ -357,11 +358,14 @@ test-physics: $(DISTDIR)/test_physics$(EXEC_EXTENSION)
 $(DISTDIR)/test_physics$(EXEC_EXTENSION): tests/test_physics.c src/physics.c | $(DISTDIR)
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -o $@ $^ -lm
 
-$(DISTDIR)/%.o: %.c
-	$(CC) -c $^ $(CFLAGS) -o $@
+$(DISTDIR)/%.o: %.c Makefile
+	$(CC) -c $< $(CFLAGS) -o $@
 
-$(DISTDIR)/%.o: %.cpp
-	$(CXX) -c $^ $(CFLAGS) $(CXXFLAGS) -o $@
+$(DISTDIR)/%.o: %.cpp Makefile
+	$(CXX) -c $< $(CFLAGS) $(CXXFLAGS) -o $@
+
+DEPFILES=$(wildcard $(DISTDIR)/src/*.d $(DISTDIR)/src/luau/*.d $(DISTDIR)/src/filetypes/*.d $(DISTDIR)/player/*.d $(DISTDIR)/studio/*.d $(DISTDIR)/studio/classes/*.d $(DISTDIR)/lib/luau/VM/src/*.d $(DISTDIR)/lib/luau/Compiler/src/*.d $(DISTDIR)/lib/luau/Ast/src/*.d $(DISTDIR)/lib/cJSON/src/*.d $(DISTDIR)/lib/xml/src/*.d $(DISTDIR)/lib/lz4/src/*.d $(DISTDIR)/lib/zstd/src/*.d)
+-include $(DEPFILES)
 
 clean:
 	rm -rf $(DISTDIR)/*
