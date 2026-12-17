@@ -1,3 +1,10 @@
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
+#include <windows.h>
+#endif
+
 #include <raylib.h>
 #include "instance.h"
 #include <stdlib.h>
@@ -93,6 +100,7 @@ Instance *Instance_Clone(Instance *this)
 
     for (int i = 0; i < this->childCount; i++)
     {
+        if (!this->children[i]) continue;
         Instance *childClone = Instance_Clone(this->children[i]);
         Instance_SetParent(childClone, clone);
     }
@@ -104,6 +112,7 @@ Instance *Instance_FindFirstChild(Instance *this, const char *name, bool recursi
 {
     for (int i = 0; i < this->childCount; i++)
     {
+        if (!this->children[i]) continue;
         if (!strcmp(this->children[i]->Name, name)) return this->children[i];
         if (recursive)
         {
@@ -142,20 +151,27 @@ char *Instance_GetFullName(Instance *this)
         return NULL;
     }
 
-    char *parentFullName = Instance_GetFullName(this->Parent); 
-    
+    const char *name = this->Name ? this->Name : "";
+    char *parentFullName = Instance_GetFullName(this->Parent);
+
     if (!parentFullName)
     {
-        return strdup(this->Name);
+        return strdup(name);
     }
 
-    int parentFullNameLen = strlen(parentFullName);
-    char *fullName = realloc(parentFullName, parentFullNameLen + 1 + strlen(this->Name) + 1);
+    size_t parentFullNameLen = strlen(parentFullName);
+    size_t nameLen = strlen(name);
+    char *fullName = realloc(parentFullName, parentFullNameLen + 1 + nameLen + 1);
+    if (!fullName)
+    {
+        free(parentFullName);
+        return NULL;
+    }
 
     fullName[parentFullNameLen] = '.';
-    memcpy(fullName + parentFullNameLen + 1, this->Name, strlen(this->Name));
+    memcpy(fullName + parentFullNameLen + 1, name, nameLen);
 
-    fullName[parentFullNameLen + strlen(this->Name) + 1] = 0;
+    fullName[parentFullNameLen + nameLen + 1] = 0;
 
     return fullName;
 }
@@ -225,6 +241,7 @@ bool Instance_IsAncestorOf(Instance *this, Instance *descendant)
 {
     for (int i = 0; i < this->childCount; i++)
     {
+        if (!this->children[i]) continue;
         if (this->children[i] == descendant) return true;
         if (Instance_IsAncestorOf(this->children[i], descendant)) return true;
     }
@@ -270,6 +287,7 @@ Instance *Instance_FindFirstChildWhichIsA(Instance *this, const char *className,
 {
     for (int i = 0; i < this->childCount; i++)
     {
+        if (!this->children[i]) continue;
         if (Instance_IsA(this->children[i], className)) return this->children[i];
         else if (recursive)
         {
@@ -290,23 +308,39 @@ Instance *Instance_FindFirstAncestorWhichIsA(Instance *this, const char *classNa
 
 Instance **Instance_GetDescendants(Instance *this, int *childCount)
 {
-    Instance **ret = malloc(sizeof(Instance*) * this->childCount);
-    int count = this->childCount;
+    if (!this || !childCount) return NULL;
+
+    Instance **ret = NULL;
+    int total = 0;
 
     for (int i = 0; i < this->childCount; i++)
     {
-        ret[i] = this->children[i];
-        int oldCount = count;
-        Instance **childDesc = Instance_GetDescendants(this->children[i], &count);
-        ret = realloc(ret, sizeof(Instance*)*count);
-        for (int j = oldCount; j < count; j++)
+        Instance *child = this->children[i];
+        if (!child) continue;
+
+        int subCount = 0;
+        Instance **childDesc = Instance_GetDescendants(child, &subCount);
+
+        int addCount = 1 + subCount;
+        Instance **grown = realloc(ret, sizeof(Instance*) * (total + addCount));
+        if (!grown)
         {
-            ret[j] = childDesc[j - oldCount];
+            free(childDesc);
+            free(ret);
+            *childCount = 0;
+            return NULL;
+        }
+        ret = grown;
+
+        ret[total++] = child;
+        for (int j = 0; j < subCount; j++)
+        {
+            ret[total++] = childDesc[j];
         }
         free(childDesc);
     }
 
-    *childCount += count;
+    *childCount = total;
 
     return ret;
 }
@@ -332,6 +366,7 @@ Instance *Instance_FindFirstAncestor(Instance *this, const char *name)
 
 void Instance_SetAttribute(Instance *this, Serialization sz)
 {
+    if (!this || !sz.name) return;
     for (int i = 0; i < this->attributeCount; i++)
     {
         if (!strcmp(this->attributes[i].name, sz.name))
@@ -341,9 +376,14 @@ void Instance_SetAttribute(Instance *this, Serialization sz)
             return;
         }
     }
-
     this->attributeCount++;
-    this->attributes = realloc(this->attributes, sizeof(Serialization) * this->attributeCount);
+    Serialization *next = realloc(this->attributes, sizeof(Serialization) * this->attributeCount);
+    if (!next)
+    {
+        this->attributeCount--;
+        return;
+    }
+    this->attributes = next;
     this->attributes[this->attributeCount - 1] = sz;
 }
 
@@ -356,14 +396,13 @@ Serialization Instance_GetAttribute(Instance *this, const char *name)
             return this->attributes[i];
         }
     }
-
     return (Serialization){.name = NULL, .val = NULL};
 }
 
 static void get_property_changed_signal_dispatcher(void *arg)
 {
     EventArg_Instance_Changed *changed = arg;
-
+    if (!changed || !changed->inst || !changed->sz.name) return;
     for (int i = 0; i < changed->inst->propCount; i++)
     {
         if (!strcmp(changed->sz.name, changed->inst->propChangedSignals[i].propName))
@@ -379,19 +418,16 @@ RBXScriptSignal *Instance_GetPropertyChangedSignal(Instance *this, const char *p
     {
         SerializeInstance sInst = { 0 };
         Instance_Serialize(this, &sInst);
-
         this->propCount = sInst.serializationCount;
         this->propChangedSignals = malloc(sizeof(*this->propChangedSignals) * sInst.serializationCount);
-
         for (int i = 0; i < sInst.serializationCount; i++)
         {
             this->propChangedSignals[i].event = RBXScriptSignal_new();
             this->propChangedSignals[i].propName = sInst.serializations[i].name;
         }
-
-        RBXScriptSignal_Connect(this->Changed, get_property_changed_signal_dispatcher, NULL);
+        free(sInst.serializations);
+        RBXScriptSignal_Connect(this->Changed, get_property_changed_signal_dispatcher, this);
     }
-
     for (int i = 0; i < this->propCount; i++)
     {
         if (!strcmp(this->propChangedSignals[i].propName, propName))
@@ -399,13 +435,11 @@ RBXScriptSignal *Instance_GetPropertyChangedSignal(Instance *this, const char *p
             return this->propChangedSignals[i].event;
         }
     }
-
     ERR("no prop %s for %s\n", propName, this->ClassName);
-    
     return NULL;
 }
 
-void Instance_SetArchivable(Instance *this, bool archivable) 
+void Instance_SetArchivable(Instance *this, bool archivable)
 {
     this->archivable = archivable;
     Instance_FireChanged(this, "Archivable");
@@ -422,55 +456,45 @@ void Instance_SetParent(Instance *this, Instance *parent)
     EventArg_Instance_AncestryChanged *eventarg = malloc(sizeof(EventArg_Instance_AncestryChanged));
     eventarg->child = this;
     eventarg->parent = parent;
-
     this->Parent = parent;
-
     if (parent)
     {
         parent->childCount++;
         parent->children = realloc(parent->children, parent->childCount * sizeof(Instance*));
         parent->children[parent->childCount - 1] = this;
     }
-
     //Instance_FireChanged(this, "Parent");
     RBXScriptSignal_Fire(this->AncestryChanged, eventarg);
     if (parent)
         RBXScriptSignal_Fire(parent->ChildAdded, this);
-
     free(eventarg);
-    
     //Instance *x = parent;
     //while (x != NULL)
     ///{
-     //   RBXScriptSignal_Fire(x->DescendantAdded, this);
-     //   x = x->Parent;
+    //   RBXScriptSignal_Fire(x->DescendantAdded, this);
+    //   x = x->Parent;
     //}
 }
 
 Instance *Instance_dynNew(const char *className, Instance *parent)
 {
     //printf("Instance_dynNew(%s, %p)\n", className, parent);
-
     Instance *(*constructor)(const char *, Instance *);
     const char *constructorName = TextFormat("%s_new", className);
     constructor = get_symbol_from_ourselves(constructorName);
-
     if (!constructor)
     {
         return NULL;
     }
-
     return constructor(className, parent);
 }
 
 void Instance_Serialize(Instance *obj, SerializeInstance *inst)
 {
     //printf("Instance_Serialize(%p, %p)\n", obj, inst);
-
     void (*serializer)(Instance*, SerializeInstance*);
     const char *serializerName = TextFormat("serialize_%s", obj->ClassName);
     serializer = get_symbol_from_ourselves(serializerName);
-
     if (!serializer)
     {
         printf("error: serializer for classname %s (serialize_%s() missing)\n", obj->ClassName, obj->ClassName);
@@ -488,22 +512,21 @@ void serialize_Instance(Instance *instance, SerializeInstance *inst)
 void Instance_FireChanged(Instance *this, const char *propName)
 {
     SerializeInstance sInst = { 0 };
-
     Instance_Serialize(this, &sInst);
-
-    EventArg_Instance_Changed *evtarg;
-
-    evtarg = malloc(sizeof(*evtarg));
+    EventArg_Instance_Changed *evtarg = calloc(1, sizeof(*evtarg));
     evtarg->inst = this;
-
     for (int i = 0; i < sInst.serializationCount; i++)
     {
         if (!strcmp(sInst.serializations[i].name, propName))
         {
             evtarg->sz = sInst.serializations[i];
+            break;
         }
     }
-
     free(sInst.serializations);
+    if (evtarg->sz.name)
+    {
+        RBXScriptSignal_Fire(this->Changed, evtarg);
+    }
+    free(evtarg);
 }
-

@@ -32,6 +32,7 @@ CFLAGS+=-D RELEASE
 CFLAGS+=-D EXEC_EXTENSION=\".exe\"
 CFLAGS+=-D LIB_EXTENSION=\".dll\"
 LDFLAGS+=-lws2_32
+LDFLAGS+=-Wl,--export-all-symbols
 LDFLAGS+=-static-libstdc++
 LDFLAGS+=-static-libgcc
 endif

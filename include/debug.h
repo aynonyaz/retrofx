@@ -1,12 +1,20 @@
-
 #ifdef DEBUG_IMPL
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOGDI
+#define NOUSER
+#include <windows.h>
+#define gettid() ((int)GetCurrentThreadId())
+#else
 #include <sys/syscall.h>
+#include <unistd.h>
 #define gettid() syscall(SYS_gettid)
+#endif
 
 const char *debugstr_vector3(Vector3 v)
 {
@@ -35,8 +43,6 @@ const char *debugstr_color3(Color3 c)
     return debugstr_vector3((Vector3){c.R, c.G, c.B});
 }
 
-#include <unistd.h>
-
 void dbg_printf(const char *type, const char *channel, const char *func, const char *restrict format, ...)
 {
     static char buf[1024];
@@ -48,7 +54,7 @@ void dbg_printf(const char *type, const char *channel, const char *func, const c
     }
 
     snprintf(buf, 1024, "%04x:%s:%s:%s %s", gettid(), type, channel, func, format);
-    
+
     va_list args;
     va_start(args, format);
     vfprintf(stderr, buf, args);
