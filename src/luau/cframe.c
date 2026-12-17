@@ -37,7 +37,11 @@ static void luau_pushcframe(lua_State *L, CFrame cf)
 
 int luau_CFrame_new(lua_State *L)
 {
-    CFrame ret = {0};
+    CFrame ret = {
+        .R00 = 1.0f,
+        .R11 = 1.0f,
+        .R22 = 1.0f
+    };
 
     if (lua_gettop(L) == 1)
     {

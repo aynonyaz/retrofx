@@ -110,6 +110,7 @@ static void xmlserialize_coordinateframe(CoordinateFrame *cf, struct xml_node *n
             case 'Z': cf->Z = propI; break;
             case 'R':
             {
+                // Rmn properties are already row/column entries; preserve that order for CFrame math.
                 int next = atoi(propName + 1);
                 switch (next)
                 {
@@ -434,7 +435,13 @@ static Instance *load_model_part_xml(struct xml_node *node, XMLRefsInstance *ref
     char *className = xml_easy_string(xml_node_attribute_content(node, 0));
 
     struct xml_node *propertyNode = xml_node_child(node, 0);
-    SerializeInstance inst = { 0 };
+    SerializeInstance inst = {
+        .modelOffset = {
+            .R00 = 1.0f,
+            .R11 = 1.0f,
+            .R22 = 1.0f
+        }
+    };
     Instance *ret;
 
     ret = Instance_dynNew(className, NULL);
@@ -528,7 +535,7 @@ static Instance *load_model_part_xml(struct xml_node *node, XMLRefsInstance *ref
 
     if (!strcmp(className, "Model"))
     {
-        //Model_TranslateBy(ret, (Vector3){inst.modelOffset.X, inst.modelOffset.Y, inst.modelOffset.Z});
+        Model_SetModelCFrame((Model_Instance*)ret, inst.modelOffset);
     }
 
     if (Instance_IsA(ret, "BasePart"))

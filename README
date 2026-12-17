@@ -9,13 +9,13 @@ retrofx is an open-source recreation of the good old Roblox vibes i guess
 - binary formats (rbxm, rbxl) parsing
 
 ## TODO:
-- 2005 matrices aren't converted from CFrames correctly necessarily yet. we need to test more.
+- [x] 2005 CFrame matrices preserve their row/column rotation entries.
 - [x] surfaces
 - physics
 - 2005 controllers impl (might not have to implement)
 - more modern roblox functions as well, such as Humanoids
 - more camera functions
-- models need to be positioned correctly (bugs in Model_SetModelCFrame)
+- [x] models are positioned by Model_SetModelCFrame and serialized CoordinateFrame.
 - 2005 minigame compatibility (might not have to implement)
 - [x] lighting, skybox and celestial bodies
 - studio-like editor

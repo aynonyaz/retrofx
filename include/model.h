@@ -27,6 +27,7 @@ Vector3 Model_GetModelSize(Model_Instance *this);
 ModelBoundingBox Model_GetBoundingBox(Model_Instance *this);
 void Model_MakeJoints(Model_Instance *this);
 void Model_MoveTo(Model_Instance *this, Vector3 position);
+void Model_SetModelCFrame(Model_Instance *this, CFrame cframe);
 void Model_TranslateBy(Model_Instance *this, Vector3 delta);
 
 void serialize_Model(Model_Instance *model, SerializeInstance *inst);

@@ -3,7 +3,7 @@
 PLATFORM?=linux64-debug
 DISTDIR?=build
 
-.PHONY: all
+.PHONY: all test-model-cframe
 
 RAYLIB_NAME=raylib5.5-$(PLATFORM)
 
@@ -343,6 +343,12 @@ player_SOURCES+=$(rbxs_SOURCES)
 
 $(DISTDIR)/player$(EXEC_EXTENSION): $(player_SOURCES) $(player_CXX_SOURCES)
 	$(CC) -o $@ $^ $(LDFLAGS)
+
+test-model-cframe: $(DISTDIR)/test_model_cframe$(EXEC_EXTENSION)
+	$(DISTDIR)/test_model_cframe$(EXEC_EXTENSION)
+
+$(DISTDIR)/test_model_cframe$(EXEC_EXTENSION): tests/test_model_cframe.c src/model.c | $(DISTDIR)
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -o $@ $^ -lm
 
 $(DISTDIR)/%.o: %.c
 	$(CC) -c $^ $(CFLAGS) -o $@
