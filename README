@@ -1,13 +1,14 @@
-OpenRBLX is an open-source recreation of the Roblox engine.
+# retrofx
+retrofx is an open-source recreation of the good old Roblox vibes i guess
 
-Features:
+## Features:
 - rbxmx parsing.
 - rbxlx parsing.
 - parsing models from the 2005 era with original colour and form.
 - parsing modern models as well.
 - binary formats (rbxm, rbxl) parsing
 
-TODO:
+## TODO:
 - 2005 matrices aren't converted from CFrames correctly necessarily yet. we need to test more.
 - surfaces
 - physics
@@ -22,6 +23,8 @@ TODO:
 - studio-like editor
 - rccservice + server software
 - netcode, httpservice, replication
+
+## im so lazy omg
 
 Testing:
 - test_*: test that file format. takes the file as an argument.
