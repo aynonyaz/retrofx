@@ -3,7 +3,7 @@
 PLATFORM?=linux64-debug
 DISTDIR?=build
 
-.PHONY: all test-model-cframe
+.PHONY: all test-model-cframe test-physics
 
 RAYLIB_NAME=raylib5.5-$(PLATFORM)
 
@@ -216,6 +216,7 @@ instance_SOURCES+=$(DISTDIR)/src/datamodel.o
 instance_SOURCES+=$(DISTDIR)/src/instance.o
 instance_SOURCES+=$(DISTDIR)/src/rbxscriptsignal.o
 instance_SOURCES+=$(DISTDIR)/src/workspace.o
+instance_SOURCES+=$(DISTDIR)/src/physics.o
 instance_SOURCES+=$(DISTDIR)/src/serviceprovider.o
 instance_SOURCES+=$(DISTDIR)/src/rootinstance.o
 instance_SOURCES+=$(DISTDIR)/src/model.o
@@ -348,6 +349,12 @@ test-model-cframe: $(DISTDIR)/test_model_cframe$(EXEC_EXTENSION)
 	$(DISTDIR)/test_model_cframe$(EXEC_EXTENSION)
 
 $(DISTDIR)/test_model_cframe$(EXEC_EXTENSION): tests/test_model_cframe.c src/model.c | $(DISTDIR)
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -o $@ $^ -lm
+
+test-physics: $(DISTDIR)/test_physics$(EXEC_EXTENSION)
+	$(DISTDIR)/test_physics$(EXEC_EXTENSION)
+
+$(DISTDIR)/test_physics$(EXEC_EXTENSION): tests/test_physics.c src/physics.c | $(DISTDIR)
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -o $@ $^ -lm
 
 $(DISTDIR)/%.o: %.c

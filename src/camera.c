@@ -3,7 +3,10 @@
 #include <stdlib.h>
 #include "datamodel.h"
 #include "players.h"
+#include "humanoid.h"
+#include "model.h"
 #include <string.h>
+#include <math.h>
 
 DEFAULT_DEBUG_CHANNEL(camera)
 
@@ -28,6 +31,10 @@ Camera_Instance *Camera_new(const char *className, Instance *parent)
     newInst->camera.up = (Vector3){ 0.0f, 1.0f, 0.0f };          // Camera up vector (rotation towards target)
     newInst->camera.fovy = 60.0f;                                // Camera field-of-view Y
     newInst->camera.projection = CAMERA_PERSPECTIVE;             // Camera projection type
+    newInst->orbitYaw = 0.0f;
+    newInst->orbitPitch = 0.25f;
+    newInst->orbitDistance = 10.0f;
+    newInst->orbitInitialized = false;
 
     if (parent) Instance_SetParent(newInst, parent);
 
@@ -36,31 +43,74 @@ Camera_Instance *Camera_new(const char *className, Instance *parent)
 
 void Camera_PanUnits(Camera_Instance *this, int units)
 {
-    FIXME("this %p, units %d stub!\n", this, units);
+    this->orbitYaw += units * DEG2RAD;
+    this->orbitInitialized = true;
 }
 
 void Camera_TiltUnits(Camera_Instance *this, int units)
 {
-    FIXME("this %p, units %d stub!\n", this, units);
+    this->orbitPitch = Clamp(this->orbitPitch + units * DEG2RAD, -0.5f, 1.0f);
+    this->orbitInitialized = true;
 }
 
 bool Camera_Zoom(Camera_Instance *this, float distance)
 {
-    FIXME("this %p, distance %f stub!\n", this, distance);
+    float oldDistance = this->orbitDistance;
+    this->orbitDistance = Clamp(this->orbitDistance + distance, 4.0f, 40.0f);
+    this->orbitInitialized = true;
+    return this->orbitDistance != oldDistance;
+}
+
+static BasePart *camera_subject_part(Camera_Instance *this, Player *player)
+{
+    if (this->CameraSubject)
+    {
+        if (Instance_IsA(this->CameraSubject, "BasePart")) return (BasePart*)this->CameraSubject;
+        if (!strcmp(this->CameraSubject->ClassName, "Humanoid"))
+        {
+            return Humanoid_GetRootPart((Humanoid*)this->CameraSubject);
+        }
+        if (Instance_IsA(this->CameraSubject, "Model"))
+        {
+            Model_Instance *model = (Model_Instance*)this->CameraSubject;
+            return model->PrimaryPart;
+        }
+    }
+
+    return player && player->Character ? player->Character->PrimaryPart : NULL;
 }
 
 void Camera_Process(Camera_Instance *this)
 {
-    //FIXME("this %p stub!, %f\n", this, this->camera.position.y);
     Players *players = ServiceProvider_GetService(GetDataModel(), "Players");
+    Player *player = players ? players->LocalPlayer : NULL;
+    BasePart *subject = camera_subject_part(this, player);
 
-    if (players->LocalPlayer && players->LocalPlayer->Character)
+    if (subject && this->CameraType != CameraType_Scriptable)
     {
-        this->camera.target = players->LocalPlayer->Character->PrimaryPart->Position;
-        //FIXME("Target on position: %s\n", debugstr_vector3(this->camera.target));
-        _UpdateCamera(&this->camera, CAMERA_THIRD_PERSON);
+        if (!this->orbitInitialized)
+        {
+            this->orbitYaw = 0.0f;
+            this->orbitPitch = 0.25f;
+            this->orbitDistance = 10.0f;
+            this->orbitInitialized = true;
+        }
+
+        Vector2 mouseDelta = GetMouseDelta();
+        this->orbitYaw -= mouseDelta.x * 0.003f;
+        this->orbitPitch = Clamp(this->orbitPitch - mouseDelta.y * 0.003f, -0.5f, 1.0f);
+        Camera_Zoom(this, -GetMouseWheelMove());
+
+        this->camera.target = Vector3Add(subject->Position, (Vector3){0.0f, 1.0f, 0.0f});
+        float horizontalDistance = cosf(this->orbitPitch) * this->orbitDistance;
+        this->camera.position = Vector3Add(this->camera.target, (Vector3){
+            sinf(this->orbitYaw) * horizontalDistance,
+            sinf(this->orbitPitch) * this->orbitDistance,
+            cosf(this->orbitYaw) * horizontalDistance
+        });
+        this->camera.up = (Vector3){0.0f, 1.0f, 0.0f};
     }
-    else
+    else if (this->CameraType != CameraType_Scriptable)
     {
         _UpdateCamera(&this->camera, CAMERA_FREE);
     }

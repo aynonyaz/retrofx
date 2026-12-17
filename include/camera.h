@@ -24,6 +24,10 @@ typedef struct Camera_Instance {
     CFrame Focus;
 
     Camera camera;
+    float orbitYaw;
+    float orbitPitch;
+    float orbitDistance;
+    bool orbitInitialized;
 } Camera_Instance;
 
 Camera_Instance *Camera_new(const char *className, Instance *parent);

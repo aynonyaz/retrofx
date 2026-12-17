@@ -30,6 +30,9 @@ BasePart *BasePart_new(const char *className, Instance *parent)
     newInst->RightSurface = SurfaceType_Smooth;
 
     newInst->Transparency = 0.0f;
+    newInst->Anchored = false;
+    newInst->CanCollide = true;
+    newInst->Velocity = (Vector3){0};
 
     BasePart_SetCFrame(newInst, (CFrame){0, 0, 0, -1, 0, 0, 0, 1, 0, 0, 0, -1});
     BasePart_SetBrickColor(newInst, 199); // Medium sone grey

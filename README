@@ -11,10 +11,10 @@ retrofx is an open-source recreation of the good old Roblox vibes i guess
 ## TODO:
 - [x] 2005 CFrame matrices preserve their row/column rotation entries.
 - [x] surfaces
-- physics
+- [x] basic gravity and axis-aligned BasePart collisions (Anchored / CanCollide)
 - 2005 controllers impl (might not have to implement)
-- more modern roblox functions as well, such as Humanoids
-- more camera functions
+- [x] playable Humanoid with WASD movement and jumping
+- [x] basic follow/orbit camera controls
 - [x] models are positioned by Model_SetModelCFrame and serialized CoordinateFrame.
 - 2005 minigame compatibility (might not have to implement)
 - [x] lighting, skybox and celestial bodies

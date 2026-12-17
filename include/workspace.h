@@ -8,6 +8,7 @@ typedef struct Workspace {
     RootInstance rootinstance;
 
     double DistributedGameTime;
+    float Gravity;
     Camera_Instance *CurrentCamera;
 } Workspace;
 

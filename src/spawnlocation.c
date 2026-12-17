@@ -15,6 +15,7 @@ SpawnLocation *SpawnLocation_new(const char *className, Instance *parent)
     newInst->Duration = 10;
     newInst->Enabled = true;
     newInst->Neutral = true;
+    newInst->part.formfactorpart.basepart.Anchored = true;
 
     return newInst;
 }

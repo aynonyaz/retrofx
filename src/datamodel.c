@@ -16,6 +16,7 @@
 #include "guibase.h"
 #include "humanoid.h"
 #include "renderer.h"
+#include "physics.h"
 
 DEFAULT_DEBUG_CHANNEL(datamodel)
 
@@ -259,32 +260,35 @@ void DataModel_Draw(DataModel *this)
         }
     }
 
-    if (players->LocalPlayer && players->LocalPlayer->Character)
+    if (rs->running)
     {
-        if (IsKeyDown(KEY_W))
+        RBXScriptSignal_Fire(rs->Stepped, NULL);
+
+        if (players->LocalPlayer && players->LocalPlayer->Character)
         {
-            Player_Move(players->LocalPlayer, (Vector3){0, 0, -1}, true);
+            Vector3 moveDirection = {0};
+            if (IsKeyDown(KEY_W)) moveDirection.z -= 1.0f;
+            if (IsKeyDown(KEY_S)) moveDirection.z += 1.0f;
+            if (IsKeyDown(KEY_A)) moveDirection.x -= 1.0f;
+            if (IsKeyDown(KEY_D)) moveDirection.x += 1.0f;
+
+            Player_Move(players->LocalPlayer, moveDirection, true);
+            if (IsKeyPressed(KEY_SPACE)) Player_Jump(players->LocalPlayer);
+
+            Humanoid *humanoid = (Humanoid*)Instance_FindFirstChildOfClass(
+                (Instance*)players->LocalPlayer->Character, "Humanoid");
+            Humanoid_Update(humanoid);
         }
-        if (IsKeyDown(KEY_S))
-        {
-            Player_Move(players->LocalPlayer, (Vector3){0, 0, 1}, true);
-        }
-        if (IsKeyDown(KEY_A))
-        {
-            Player_Move(players->LocalPlayer, (Vector3){-1, 0, 0}, true);
-        }
-        if (IsKeyDown(KEY_D))
-        {
-            Player_Move(players->LocalPlayer, (Vector3){1, 0, 0}, true);
-        }
-        if (IsKeyDown(KEY_SPACE))
-        {
-            Player_Move(players->LocalPlayer, (Vector3){0, 1, 0}, true);
-        }
-        if (IsKeyDown(KEY_LEFT_CONTROL))
-        {
-            Player_Move(players->LocalPlayer, (Vector3){0, -1, 0}, true);
-        }
+
+        Physics_Step(this->Workspace, GetFrameTime());
+        RBXScriptSignal_Fire(rs->Heartbeat, NULL);
+    }
+
+    Camera_Process(cam);
+
+    if (rs->running)
+    {
+        RBXScriptSignal_Fire(rs->RenderStepped, NULL);
     }
 
     if (IsKeyDown(KEY_LEFT_SHIFT))
@@ -293,11 +297,6 @@ void DataModel_Draw(DataModel *this)
         {
             showStatsMenu = !showStatsMenu;
         }
-    }
-
-    if (rs->running)
-    {
-        RBXScriptSignal_Fire(rs->RenderStepped, NULL);
     }
 
     ClearBackground(SKYBLUE);
@@ -408,17 +407,6 @@ void DataModel_Draw(DataModel *this)
     clock_t render_end_clock = clock();
 
     //DrawFPS(0, 20);
-    Camera_Process(cam);
-
-    if (rs->running)
-    {
-        RBXScriptSignal_Fire(rs->Stepped, NULL);
-        
-        // do simulation here
-
-        RBXScriptSignal_Fire(rs->Heartbeat, NULL);
-    }
-
     if (showStatsMenu)
     {
         float renderTime = (float)(render_end_clock-render_start_clock)/CLOCKS_PER_SEC;

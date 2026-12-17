@@ -30,6 +30,7 @@ Workspace *Workspace_new(const char *className, Instance *parent)
 
     newInst->rootinstance.model.pvinstance.drawFunc = workspace_draw;
     newInst->rootinstance.model.pvinstance.instance.Name = "Workspace";
+    newInst->Gravity = 196.2f;
 
     if (parent) Instance_SetParent(newInst, parent);
 
@@ -64,5 +65,6 @@ void serialize_Workspace(Workspace *workspace, SerializeInstance *inst)
     workspace->rootinstance.model.pvinstance.instance.ClassName = "Workspace";
 
     serialize_atomic(double, workspace, DistributedGameTime);
+    serialize_atomic(float, workspace, Gravity);
     //serialize_atomic(Ref, workspace, CurrentCamera);
 }

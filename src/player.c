@@ -7,7 +7,10 @@
 #include "starterplayerscripts.h"
 #include "startercharacterscripts.h"
 #include "playerscripts.h"
+#include "humanoid.h"
+#include "spawnlocation.h"
 #include <stdio.h>
+#include <math.h>
 
 static void replicate_scripts(Instance *src, Instance *dest)
 {
@@ -107,7 +110,20 @@ void Player_LoadCharacter(Player *this)
     rightLeg->formfactorpart.basepart.size = (Vector3){1, 2, 1};
     BasePart_SetColor(rightLeg, (Color3){0.443, 0.729, 0.42});
 
-    mdl->PrimaryPart = head;
+    mdl->PrimaryPart = torso;
+
+    Humanoid *humanoid = Humanoid_new("Humanoid", mdl);
+    humanoid->instance.Name = "Humanoid";
+    GetDataModel()->Workspace->CurrentCamera->CameraSubject = (Instance*)humanoid;
+
+    SpawnLocation *spawn = Instance_FindFirstChildOfClass(GetDataModel()->Workspace, "SpawnLocation");
+    if (spawn && spawn->Enabled)
+    {
+        BasePart *spawnPart = &spawn->part.formfactorpart.basepart;
+        Vector3 spawnPosition = spawnPart->Position;
+        spawnPosition.y += spawnPart->size.y*0.5f + torso->formfactorpart.basepart.size.y*0.5f + 0.05f;
+        Model_MoveTo(mdl, spawnPosition);
+    }
 
     // StarterCharacterScripts
     StarterCharacterScripts *starterCharacterScripts = Instance_FindFirstChildOfClass(ServiceProvider_GetService(GetDataModel(), "StarterPlayer"), "StarterCharacterScripts");
@@ -123,21 +139,43 @@ void Player_LoadCharacter(Player *this)
 
 void Player_Move(Player *this, Vector3 walkDirection, bool relativeToCamera)
 {
-    if (this->Character)
+    if (!this->Character) return;
+
+    Humanoid *humanoid = (Humanoid*)Instance_FindFirstChildOfClass((Instance*)this->Character, "Humanoid");
+    if (!humanoid) return;
+
+    Vector3 direction = walkDirection;
+    if (relativeToCamera)
     {
-        //if (relativeToCamera)
-        //{
-        //    Camera cam = GetDataModel()->Workspace->CurrentCamera->camera;
-        //    Matrix lookMatrix = MatrixInvert(MatrixLookAt(cam.position, cam.target, cam.up));
-        //    Vector3 axis;
-        //    float angle;
-        //    QuaternionToAxisAngle(QuaternionFromMatrix(lookMatrix), &axis, &angle);
-        //    walkDirection = Vector3RotateByAxisAngle(walkDirection, axis, angle);
-        //}
-        Camera *cam = &GetDataModel()->Workspace->CurrentCamera->camera;
-        cam->position = Vector3Add(cam->position, walkDirection);
-        Model_TranslateBy(this->Character, walkDirection);
+        Camera *camera = &GetDataModel()->Workspace->CurrentCamera->camera;
+        Vector3 forward = Vector3Subtract(camera->target, camera->position);
+        forward.y = 0.0f;
+        float length = sqrtf(forward.x*forward.x + forward.z*forward.z);
+        if (length > 0.0001f)
+        {
+            forward.x /= length;
+            forward.z /= length;
+        }
+        else
+        {
+            forward = (Vector3){0.0f, 0.0f, -1.0f};
+        }
+
+        Vector3 right = (Vector3){-forward.z, 0.0f, forward.x};
+        direction = Vector3Add(
+            Vector3Scale(right, walkDirection.x),
+            Vector3Scale(forward, -walkDirection.z));
     }
+
+    Humanoid_SetMoveDirection(humanoid, direction);
+}
+
+void Player_Jump(Player *this)
+{
+    if (!this->Character) return;
+
+    Humanoid *humanoid = (Humanoid*)Instance_FindFirstChildOfClass((Instance*)this->Character, "Humanoid");
+    Humanoid_RequestJump(humanoid);
 }
 
 
