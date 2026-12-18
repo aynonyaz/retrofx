@@ -27,7 +27,7 @@ typedef struct RenderObject3D {
 
 void InitRenderer();
 
-void RenderGame3D(Lighting *lighting);
+void RenderGame3D(Lighting *lighting, Camera3D camera);
 
 // Add a render object to the current frame
 void Add3DRenderObject(RenderObject3D obj);

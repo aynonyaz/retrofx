@@ -12,6 +12,7 @@ DEFAULT_DEBUG_CHANNEL(luau);
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <math.h>
 
 #include "luacode.h"
 #include "lualib.h"
@@ -402,12 +403,12 @@ int luau_wait(lua_State *L)
     {
         towait = lua_tonumber(L, 1);
     }
+    if (!isfinite(towait) || towait < 0.001) towait = 0.001;
     lua_Number elapsed = 0.0;
 
     //time_t current_time = time(NULL);
     //lua_Number elapsedtotal = current_time - time_initialized;
 
-    printf("Sleeping %lf\n", towait);
     usleep(towait*1000000);
 
     elapsed = towait;

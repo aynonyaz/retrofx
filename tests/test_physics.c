@@ -6,19 +6,6 @@
 #include "physics.h"
 #include "humanoid.h"
 
-static Instance *sceneParts[4];
-static int scenePartCount;
-
-Instance **Instance_GetDescendants(Instance *instance, int *descendantCount)
-{
-    (void)instance;
-    Instance **descendants = malloc(sizeof(Instance*) * (size_t)scenePartCount);
-    assert(scenePartCount == 0 || descendants);
-    memcpy(descendants, sceneParts, sizeof(Instance*) * (size_t)scenePartCount);
-    *descendantCount = scenePartCount;
-    return descendants;
-}
-
 bool Instance_IsA(Instance *instance, const char *className)
 {
     if (!strcmp(instance->ClassName, className)) return true;
@@ -79,11 +66,14 @@ static void test_gravity_and_collisions(void)
     BasePart anchored = make_part((Vector3){8.0f, 5.0f, 0.0f}, (Vector3){1.0f, 1.0f, 1.0f}, true, true);
     anchored.Velocity = (Vector3){2.0f, 3.0f, 4.0f};
 
-    sceneParts[0] = (Instance*)&floor;
-    sceneParts[1] = (Instance*)&falling;
-    sceneParts[2] = (Instance*)&ghost;
-    sceneParts[3] = (Instance*)&anchored;
-    scenePartCount = 4;
+    Instance *children[] = {
+        (Instance*)&floor,
+        (Instance*)&falling,
+        (Instance*)&ghost,
+        (Instance*)&anchored
+    };
+    workspace.rootinstance.model.pvinstance.instance.children = children;
+    workspace.rootinstance.model.pvinstance.instance.childCount = 4;
 
     for (int i = 0; i < 120; i++) Physics_Step(&workspace, 1.0f/60.0f);
 
@@ -96,8 +86,28 @@ static void test_gravity_and_collisions(void)
     assert(fabsf(anchored.Velocity.z) < 0.0001f);
 }
 
+static void test_large_collision_obstacle(void)
+{
+    Workspace workspace = {0};
+    workspace.Gravity = 196.2f;
+
+    BasePart floor = make_part(
+        (Vector3){0.0f, 0.0f, 0.0f}, (Vector3){1200.0f, 1.0f, 1200.0f}, true, true);
+    BasePart falling = make_part(
+        (Vector3){300.0f, 3.0f, -250.0f}, (Vector3){1.0f, 1.0f, 1.0f}, false, true);
+    Instance *children[] = {(Instance*)&floor, (Instance*)&falling};
+    workspace.rootinstance.model.pvinstance.instance.children = children;
+    workspace.rootinstance.model.pvinstance.instance.childCount = 2;
+
+    for (int i = 0; i < 120; i++) Physics_Step(&workspace, 1.0f/60.0f);
+
+    assert(fabsf(falling.Position.y - 1.0f) < 0.01f);
+    assert(fabsf(falling.Velocity.y) < 0.0001f);
+}
+
 int main(void)
 {
     test_gravity_and_collisions();
+    test_large_collision_obstacle();
     return 0;
 }

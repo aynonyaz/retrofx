@@ -2,6 +2,7 @@
 #include <raylib.h>
 #include <rlgl.h>
 #include <math.h>
+#include <stdlib.h>
 
 #include "meshcontentprovider.h"
 #include "texturecontentprovider.h"
@@ -10,6 +11,7 @@
 static struct {
     RenderObject3D *objs;
     int objCount;
+    int objCapacity;
     MeshContentProvider *mcp;
     TextureContentProvider *texCont;
     Material blankMaterial;
@@ -17,12 +19,18 @@ static struct {
     int tilePositionLoc;
     int tileBlendPositionLoc;
     int tileBlendLoc;
+    Vector2 cachedTilePosition;
+    Vector2 cachedBlendPosition;
+    float cachedBlend;
+    bool tileUniformsValid;
+    bool tilingAvailable;
 } renderer;
 
 void InitRenderer()
 {
     renderer.objCount = 0;
     renderer.objs = NULL;
+    renderer.objCapacity = 0;
     renderer.mcp = ServiceProvider_GetService(GetDataModel(), "MeshContentProvider");
     renderer.texCont = ServiceProvider_GetService(GetDataModel(), "TextureContentProvider");
     renderer.blankMaterial = LoadMaterialDefault();
@@ -30,11 +38,17 @@ void InitRenderer()
     renderer.tilePositionLoc = -1;
     renderer.tileBlendPositionLoc = -1;
     renderer.tileBlendLoc = -1;
+    renderer.tileUniformsValid = false;
+    renderer.tilingAvailable = false;
     if (renderer.texCont && renderer.texCont->tilingShader.id > 0)
     {
         renderer.tilePositionLoc = GetShaderLocation(renderer.texCont->tilingShader, "tilePosition");
         renderer.tileBlendPositionLoc = GetShaderLocation(renderer.texCont->tilingShader, "tileBlendPosition");
         renderer.tileBlendLoc = GetShaderLocation(renderer.texCont->tilingShader, "tileBlend");
+        renderer.tilingAvailable = IsTextureValid(renderer.texCont->studsTexture) &&
+            renderer.tilePositionLoc >= 0 &&
+            renderer.tileBlendPositionLoc >= 0 &&
+            renderer.tileBlendLoc >= 0;
     }
 
     rlEnableDepthTest();
@@ -139,30 +153,54 @@ static void renderBlockFace(
     Color color,
     SurfaceType surface,
     float uRepeat,
-    float vRepeat)
+    float vRepeat,
+    bool *shaderActive)
 {
     Vector2 tilePosition, blendPosition;
     float blend;
-    bool textured = renderer.texCont &&
-        IsTextureValid(renderer.texCont->studsTexture) &&
-        renderer.tilePositionLoc >= 0 &&
-        renderer.tileBlendPositionLoc >= 0 &&
-        renderer.tileBlendLoc >= 0 &&
+    bool textured = renderer.tilingAvailable &&
         get_surface_atlas_tile(surface, &tilePosition, &blendPosition, &blend);
 
     if (textured)
     {
-        SetShaderValue(renderer.texCont->tilingShader, renderer.tilePositionLoc,
-            &tilePosition, SHADER_UNIFORM_VEC2);
-        SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendPositionLoc,
-            &blendPosition, SHADER_UNIFORM_VEC2);
-        SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendLoc,
-            &blend, SHADER_UNIFORM_FLOAT);
-        BeginShaderMode(renderer.texCont->tilingShader);
-        rlSetTexture(renderer.texCont->studsTexture.id);
+        if (!*shaderActive)
+        {
+            BeginShaderMode(renderer.texCont->tilingShader);
+            rlSetTexture(renderer.texCont->studsTexture.id);
+            *shaderActive = true;
+        }
+
+        if (!renderer.tileUniformsValid ||
+            renderer.cachedTilePosition.x != tilePosition.x ||
+            renderer.cachedTilePosition.y != tilePosition.y)
+        {
+            SetShaderValue(renderer.texCont->tilingShader, renderer.tilePositionLoc,
+                &tilePosition, SHADER_UNIFORM_VEC2);
+            renderer.cachedTilePosition = tilePosition;
+        }
+        if (!renderer.tileUniformsValid ||
+            renderer.cachedBlendPosition.x != blendPosition.x ||
+            renderer.cachedBlendPosition.y != blendPosition.y)
+        {
+            SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendPositionLoc,
+                &blendPosition, SHADER_UNIFORM_VEC2);
+            renderer.cachedBlendPosition = blendPosition;
+        }
+        if (!renderer.tileUniformsValid || renderer.cachedBlend != blend)
+        {
+            SetShaderValue(renderer.texCont->tilingShader, renderer.tileBlendLoc,
+                &blend, SHADER_UNIFORM_FLOAT);
+            renderer.cachedBlend = blend;
+        }
+        renderer.tileUniformsValid = true;
     }
     else
     {
+        if (*shaderActive)
+        {
+            EndShaderMode();
+            *shaderActive = false;
+        }
         rlSetTexture(1);
     }
 
@@ -178,15 +216,13 @@ static void renderBlockFace(
         if (textured) rlTexCoord2f(0.0f, vRepeat);
         rlVertex3f(vertices[3].x, vertices[3].y, vertices[3].z);
     rlEnd();
-
-    rlSetTexture(1);
-    if (textured) EndShaderMode();
 }
 
 static void renderBlock(RenderObject3D obj)
 {
     const float h = 0.5f;
     Color color = rl_from_color3(obj.color, obj.transparency, renderer.lightScale);
+    bool shaderActive = false;
 
     rlPushMatrix();
         rlMultMatrixf(MatrixToFloat(cf_size_to_matrix(obj.cframe, obj.size)));
@@ -197,7 +233,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, -h, h},
             (Vector3){h, h, h},
             (Vector3){-h, h, h}
-        }, (Vector3){0, 0, 1}, color, obj.surfaceTypes[0], obj.size.x / 2.0f, obj.size.y / 32.0f);
+        }, (Vector3){0, 0, 1}, color, obj.surfaceTypes[0], obj.size.x / 2.0f, obj.size.y / 32.0f, &shaderActive);
 
         // Back
         renderBlockFace((Vector3[4]){
@@ -205,7 +241,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, h, -h},
             (Vector3){h, h, -h},
             (Vector3){h, -h, -h}
-        }, (Vector3){0, 0, -1}, color, obj.surfaceTypes[1], obj.size.x / 2.0f, obj.size.y / 32.0f);
+        }, (Vector3){0, 0, -1}, color, obj.surfaceTypes[1], obj.size.x / 2.0f, obj.size.y / 32.0f, &shaderActive);
 
         // Top
         renderBlockFace((Vector3[4]){
@@ -213,7 +249,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, h, h},
             (Vector3){h, h, h},
             (Vector3){h, h, -h}
-        }, (Vector3){0, 1, 0}, color, obj.surfaceTypes[2], obj.size.x / 2.0f, obj.size.z / 32.0f);
+        }, (Vector3){0, 1, 0}, color, obj.surfaceTypes[2], obj.size.x / 2.0f, obj.size.z / 32.0f, &shaderActive);
 
         // Bottom
         renderBlockFace((Vector3[4]){
@@ -221,7 +257,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, -h, -h},
             (Vector3){h, -h, h},
             (Vector3){-h, -h, h}
-        }, (Vector3){0, -1, 0}, color, obj.surfaceTypes[3], obj.size.x / 2.0f, obj.size.z / 32.0f);
+        }, (Vector3){0, -1, 0}, color, obj.surfaceTypes[3], obj.size.x / 2.0f, obj.size.z / 32.0f, &shaderActive);
 
         // Right
         renderBlockFace((Vector3[4]){
@@ -229,7 +265,7 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){h, h, -h},
             (Vector3){h, h, h},
             (Vector3){h, -h, h}
-        }, (Vector3){1, 0, 0}, color, obj.surfaceTypes[4], obj.size.z / 2.0f, obj.size.y / 32.0f);
+        }, (Vector3){1, 0, 0}, color, obj.surfaceTypes[4], obj.size.z / 2.0f, obj.size.y / 32.0f, &shaderActive);
 
         // Left
         renderBlockFace((Vector3[4]){
@@ -237,7 +273,13 @@ static void renderBlock(RenderObject3D obj)
             (Vector3){-h, -h, h},
             (Vector3){-h, h, h},
             (Vector3){-h, h, -h}
-        }, (Vector3){-1, 0, 0}, color, obj.surfaceTypes[5], obj.size.z / 2.0f, obj.size.y / 32.0f);
+        }, (Vector3){-1, 0, 0}, color, obj.surfaceTypes[5], obj.size.z / 2.0f, obj.size.y / 32.0f, &shaderActive);
+
+        if (shaderActive)
+        {
+            EndShaderMode();
+            rlSetTexture(1);
+        }
 
     rlPopMatrix();
 }
@@ -290,7 +332,32 @@ static void renderObject(RenderObject3D obj)
     }
 }
 
-void RenderGame3D(Lighting *lighting)
+static bool render_object_visible(
+    RenderObject3D obj,
+    Matrix viewMatrix,
+    float tanHalfFovX,
+    float tanHalfFovY)
+{
+    Vector3 position = Vector3Transform(
+        (Vector3){obj.cframe.X, obj.cframe.Y, obj.cframe.Z}, viewMatrix);
+    float radius = 0.5f * sqrtf(
+        obj.size.x * obj.size.x +
+        obj.size.y * obj.size.y +
+        obj.size.z * obj.size.z);
+    float distance = -position.z;
+
+    if (!isfinite(position.x) || !isfinite(position.y) ||
+        !isfinite(distance) || !isfinite(radius)) return true;
+    if (distance + radius < 0.01f) return false;
+
+    float horizontalRadius = radius * sqrtf(1.0f + tanHalfFovX * tanHalfFovX);
+    float verticalRadius = radius * sqrtf(1.0f + tanHalfFovY * tanHalfFovY);
+    if (fabsf(position.x) - distance * tanHalfFovX > horizontalRadius) return false;
+    if (fabsf(position.y) - distance * tanHalfFovY > verticalRadius) return false;
+    return true;
+}
+
+void RenderGame3D(Lighting *lighting, Camera3D camera)
 {
     if (!lighting)
     {
@@ -308,20 +375,53 @@ void RenderGame3D(Lighting *lighting)
             1.5f);
     }
 
-    for (int i = 0; i < renderer.objCount; i++)
+    int screenWidth = GetScreenWidth();
+    int screenHeight = GetScreenHeight();
+    float tanHalfFovY = tanf(camera.fovy * DEG2RAD * 0.5f);
+    if (camera.projection == CAMERA_PERSPECTIVE &&
+        screenWidth > 0 && screenHeight > 0 &&
+        isfinite(tanHalfFovY) && tanHalfFovY > 0.0f)
     {
-        renderObject(renderer.objs[i]);
+        Matrix viewMatrix = GetCameraMatrix(camera);
+        float tanHalfFovX = tanHalfFovY * (float)screenWidth / screenHeight;
+        for (int i = 0; i < renderer.objCount; i++)
+        {
+            if (render_object_visible(
+                    renderer.objs[i], viewMatrix, tanHalfFovX, tanHalfFovY))
+            {
+                renderObject(renderer.objs[i]);
+            }
+        }
+    }
+    else
+    {
+        for (int i = 0; i < renderer.objCount; i++)
+        {
+            renderObject(renderer.objs[i]);
+        }
     }
 
     renderer.objCount = 0;
-    free(renderer.objs);
-    renderer.objs = NULL;
 }
 
 void Add3DRenderObject(RenderObject3D obj)
 {
+    if (renderer.objCount == renderer.objCapacity)
+    {
+        int newCapacity = renderer.objCapacity ? renderer.objCapacity * 2 : 256;
+        RenderObject3D *newObjects = realloc(renderer.objs,
+            (size_t)newCapacity * sizeof(RenderObject3D));
+        if (!newObjects)
+        {
+            TraceLog(LOG_ERROR, "Renderer: failed to grow render object buffer");
+            return;
+        }
+
+        renderer.objs = newObjects;
+        renderer.objCapacity = newCapacity;
+    }
+
+    renderer.objs[renderer.objCount] = obj;
     renderer.objCount++;
-    renderer.objs = realloc(renderer.objs, renderer.objCount * sizeof(RenderObject3D));
-    renderer.objs[renderer.objCount - 1] = obj;
 }
 
